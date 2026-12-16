@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Frame header values now follow one rule, byte for byte the same as
+  prism-mcp (PHP) and prism-mcp-py: `&`, `<`, `>`, `"` and `'` become entities, control and
+  line-separator characters become numeric references, and a lone surrogate
+  becomes U+FFFD. Ordinary tool and server names produce the same header as
+  before.
+- No breaking changes.
+
 ## 0.4.0
 
 - **Breaking:** an explicit empty trust allowlist now raises before discovery,
