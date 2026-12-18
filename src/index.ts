@@ -356,10 +356,18 @@ export class ResultGuard {
     this.#filter = options.filter;
   }
 
-  guard(server: string, tool: string, text: string): string {
+  /**
+   * Frame a result. `isError` frames error text, which is capped by
+   * `errorText()` rather than refused over `maxBytes`.
+   */
+  guard(server: string, tool: string, result: string, options: { isError?: boolean } = {}): string {
+    const isError = options.isError === true;
+    const text = isError ? errorText(result) : result;
+
     // REFUSED LOUDLY rather than truncated. A truncated result is a result the
-    // model will reason about as though it were complete.
-    if (this.#maxBytes > 0 && Buffer.byteLength(text, 'utf8') > this.#maxBytes) {
+    // model will reason about as though it were complete. Error text is the
+    // exception: it is cut to a bound far below any cap, and marked.
+    if (!isError && this.#maxBytes > 0 && Buffer.byteLength(text, 'utf8') > this.#maxBytes) {
       throw new McpError(
         'result_too_large',
         `The MCP tool returned ${Buffer.byteLength(text, 'utf8')} bytes, ` +
@@ -526,7 +534,10 @@ export class MirroredParameters {
  */
 function stringifyMirrored(value: string | number | boolean, type: string): string {
   if (type === 'boolean' && typeof value === 'boolean') return value ? 'true' : 'false';
-  if (type === 'integer' && typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  // A finite whole number within 2**53 is an integer, -0 included (sent as "0").
+  if (type === 'integer' && typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= 2 ** 53) {
+    return String(value);
+  }
   if (type === 'string' && typeof value === 'string') return value;
 
   throw new McpError(
@@ -826,7 +837,7 @@ export class Client {
     const isError = Object.hasOwn(reply, 'isError') && reply.isError !== false;
 
     return {
-      text: this.#guard.guard(this.#server, tool.name, isError ? errorText(text) : text),
+      text: this.#guard.guard(this.#server, tool.name, text, { isError }),
       isError,
     };
   }

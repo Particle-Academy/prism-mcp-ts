@@ -127,6 +127,22 @@ describe('error text in the frame', () => {
     expect(frameBody(result.text).endsWith(body)).toBe(true);
   });
 
+  it('frames an error result just over the result limit', async () => {
+    const mcp = client({ maxBytes: 100, reply: { content: [{ type: 'text', text: 'e'.repeat(101) }], isError: true } });
+    const [tool] = await mcp.listTools();
+    const result = await mcp.callTool(tool!);
+
+    expect(result.isError).toBe(true);
+    expect(frameBody(result.text).endsWith('e'.repeat(101))).toBe(true);
+  });
+
+  it('still refuses a successful result just over the result limit', async () => {
+    const mcp = client({ maxBytes: 100, reply: { content: [{ type: 'text', text: 's'.repeat(101) }] } });
+    const [tool] = await mcp.listTools();
+
+    expect((await failure(() => mcp.callTool(tool!))).code).toBe('result_too_large');
+  });
+
   it('leaves a successful result uncapped', async () => {
     const mcp = client({ reply: { content: [{ type: 'text', text: 'y'.repeat(3000) }] } });
     const [tool] = await mcp.listTools();
