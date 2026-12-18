@@ -534,8 +534,10 @@ export class MirroredParameters {
  */
 function stringifyMirrored(value: string | number | boolean, type: string): string {
   if (type === 'boolean' && typeof value === 'boolean') return value ? 'true' : 'false';
-  // A finite whole number within 2**53 is an integer, -0 included (sent as "0").
-  if (type === 'integer' && typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= 2 ** 53) {
+  // A whole number within 2**53-1 is sent as its integer text, -0 as "0". The
+  // argument arrives parsed, where 2**53 and 2**53+1 are the same number, so
+  // anything larger is refused rather than sent as a different value.
+  if (type === 'integer' && typeof value === 'number' && Number.isSafeInteger(value)) {
     return String(value);
   }
   if (type === 'string' && typeof value === 'string') return value;

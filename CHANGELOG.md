@@ -24,9 +24,9 @@
   ASCII, has a leading or trailing space, or starts with `=?` is sent as
   `=?base64?<base64 of its UTF-8>?=`, byte for byte as prism-mcp (PHP) and
   prism-mcp-py send it. An array or object argument sends no header.
-- A mirrored integer parameter accepts a finite whole number within 2^53 and
-  sends its integer text (`-0` is sent as `0`). Fractions, NaN, infinities and
-  larger numbers are refused.
+- A mirrored integer parameter accepts a whole number within 2^53-1 and sends
+  its integer text (`-0` is sent as `0`). Fractions, NaN, infinities and larger
+  numbers are refused, so a value is never sent changed.
 
 ## 0.4.0
 
