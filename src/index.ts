@@ -30,12 +30,24 @@ export type McpErrorCode =
   | 'server_not_configured';
 
 export class McpError extends Error {
+  /**
+   * The server and tool a failure concerns, for the application's own logs. A
+   * failure on the call path becomes a tool error the model reads, so the
+   * message carries fixed text, the code and numbers, and the names live here.
+   */
+  readonly server?: string;
+
+  readonly tool?: string;
+
   constructor(
     readonly code: McpErrorCode,
     message: string,
+    concerning: { server?: string; tool?: string } = {},
   ) {
     super(message);
     this.name = 'McpError';
+    if (concerning.server !== undefined) this.server = concerning.server;
+    if (concerning.tool !== undefined) this.tool = concerning.tool;
   }
 }
 
@@ -350,9 +362,10 @@ export class ResultGuard {
     if (this.#maxBytes > 0 && Buffer.byteLength(text, 'utf8') > this.#maxBytes) {
       throw new McpError(
         'result_too_large',
-        `The tool [${tool}] on server [${server}] returned ${Buffer.byteLength(text, 'utf8')} bytes, ` +
+        `The MCP tool returned ${Buffer.byteLength(text, 'utf8')} bytes, ` +
           `over the ${this.#maxBytes}-byte cap. A cap is the only bound on how many tokens a remote ` +
           'party can spend on your behalf.',
+        { server, tool },
       );
     }
 
@@ -403,7 +416,7 @@ const RESULT_PREAMBLE = [
 function escapeAttribute(value: string): string {
   return value
     .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD')
-    .replace(/[&<>"'\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, (character) => FRAME_ENTITIES[character]
+    .replace(/[&<>"'\u0000-\u001F\u007F-\u009F\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (character) => FRAME_ENTITIES[character]
       ?? `&#${character.codePointAt(0)};`);
 }
 
@@ -497,11 +510,68 @@ export class MirroredParameters {
 
       if (value === undefined || value === null) continue;
 
-      headers[`Mcp-Param-${name}`] = typeof value === 'boolean' ? String(value) : String(value);
+      // An array or object is never a header value, as in the reference.
+      if (typeof value === 'object') continue;
+
+      headers[`Mcp-Param-${name}`] = encodeHeaderValue(stringifyMirrored(value, parameter.type));
     }
 
     return headers;
   }
+}
+
+/**
+ * The model's argument as the declared type writes it, or a refusal. Raised
+ * during the call, so the model reads it: fixed text and the type only.
+ */
+function stringifyMirrored(value: string | number | boolean, type: string): string {
+  if (type === 'boolean' && typeof value === 'boolean') return value ? 'true' : 'false';
+  if (type === 'integer' && typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  if (type === 'string' && typeof value === 'string') return value;
+
+  throw new McpError(
+    'mirrored_parameter_refused',
+    `A mirrored argument is not a ${type === 'boolean' || type === 'integer' ? type : 'string'} and cannot be sent as one. The call was not made.`,
+  );
+}
+
+/**
+ * A header value as the reference writes it: plain printable ASCII with no
+ * leading or trailing space and no `=?` prefix travels as it is; anything else
+ * travels as `=?base64?<base64 of its UTF-8>?=`, so a model's text never forms
+ * a raw header value.
+ */
+function encodeHeaderValue(value: string): string {
+  const plain = /^[\x20-\x7E]*$/.test(value)
+    && !value.startsWith(' ')
+    && !value.endsWith(' ')
+    && !value.startsWith('=?');
+
+  return plain ? value : `=?base64?${Buffer.from(value, 'utf8').toString('base64')}?=`;
+}
+
+/** The most bytes of error text a framed failure carries. */
+export const ERROR_TEXT_LIMIT = 2048;
+
+/**
+ * Error text from a server, cut for the error path before it is framed: over
+ * the limit, the longest prefix of at most 2048 UTF-8 bytes that ends on a whole
+ * character, followed by `[truncated]`. Counted as the server wrote it, before
+ * anything is escaped. The same rule is written in prism-mcp and prism-mcp-py.
+ */
+export function errorText(text: string): string {
+  if (Buffer.byteLength(text, 'utf8') <= ERROR_TEXT_LIMIT) return text;
+
+  let bytes = 0;
+  let end = 0;
+  for (const character of text) {
+    const size = Buffer.byteLength(character, 'utf8');
+    if (bytes + size > ERROR_TEXT_LIMIT) break;
+    bytes += size;
+    end += character.length;
+  }
+
+  return `${text.slice(0, end)}[truncated]`;
 }
 
 function walkSchema(
@@ -708,19 +778,37 @@ export class Client {
   }
 
   async callTool(tool: ToolDefinition, args: JsonObject = {}): Promise<McpToolResult> {
+    const concerning = { server: this.#server, tool: tool.name };
+
     if (!(await this.#gate(this.#server, tool.name, args))) {
-      throw new McpError(
-        'tool_denied',
-        `The gate refused the call to [${tool.name}] on server [${this.#server}].`,
-      );
+      throw new McpError('tool_denied', 'The gate refused this MCP tool call.', concerning);
     }
 
-    const mirrored = MirroredParameters.fromSchema(tool.name, tool.inputSchema);
+    // A definition that did not come through listTools() is checked here too.
+    // That check's reasons name the tool and its schema, so the model gets
+    // fixed text instead.
+    let mirrored: MirroredParameters;
+    try {
+      mirrored = MirroredParameters.fromSchema(tool.name, tool.inputSchema);
+    } catch (error) {
+      if (error instanceof McpError && error.code === 'mirrored_parameter_refused') {
+        throw new McpError(error.code, 'The tool\'s mirrored parameters are not usable. The call was not made.', concerning);
+      }
+      throw error;
+    }
+
+    let headers: Record<string, string>;
+    try {
+      headers = mirrored.headersFor(args);
+    } catch (error) {
+      if (error instanceof McpError) throw new McpError(error.code, error.message, concerning);
+      throw error;
+    }
 
     const reply = await this.#transport({
       method: 'tools/call',
       params: { name: tool.name, arguments: args },
-      headers: mirrored.headersFor(args),
+      headers,
     });
 
     if (!isJsonObject(reply)) {
@@ -735,9 +823,11 @@ export class Client {
         : `[${typeof part.type === 'string' ? part.type : 'unknown'} content omitted: this release passes text through only]`)
       .join('\n');
 
+    const isError = Object.hasOwn(reply, 'isError') && reply.isError !== false;
+
     return {
-      text: this.#guard.guard(this.#server, tool.name, text),
-      isError: Object.hasOwn(reply, 'isError') && reply.isError !== false,
+      text: this.#guard.guard(this.#server, tool.name, isError ? errorText(text) : text),
+      isError,
     };
   }
 }

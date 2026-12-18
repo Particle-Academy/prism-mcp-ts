@@ -5,9 +5,23 @@
 - Frame header values now follow one rule, byte for byte the same as
   prism-mcp (PHP) and prism-mcp-py: `&`, `<`, `>`, `"` and `'` become entities, control and
   line-separator characters become numeric references, and a lone surrogate
-  becomes U+FFFD. Ordinary tool and server names produce the same header as
-  before.
-- No breaking changes.
+  becomes U+FFFD. Bidirectional controls (U+061C, U+200E, U+200F,
+  U+202A-U+202E, U+2066-U+2069) become numeric references too. Ordinary tool
+  and server names produce the same header as before.
+- A failure during `callTool()` carries fixed text, the code and numbers in its
+  message: `tool_denied`, `result_too_large` and `mirrored_parameter_refused`
+  name no server, tool or header. `McpError` has `server` and `tool` for the
+  application's own logs.
+- Error text from a tool call (`isError`) is framed with at most 2048 UTF-8
+  bytes of it, cut on a whole character and followed by `[truncated]` when
+  longer, counted as the server wrote it. `errorText()` applies the rule; an
+  error result is capped this way rather than refused with `result_too_large`.
+- A mirrored argument reaches its `Mcp-Param-*` header only when it has the
+  declared type (`string`, `integer` or `boolean`); otherwise the call is
+  refused with `mirrored_parameter_refused`. A value that is not plain printable
+  ASCII, has a leading or trailing space, or starts with `=?` is sent as
+  `=?base64?<base64 of its UTF-8>?=`, byte for byte as prism-mcp (PHP) and
+  prism-mcp-py send it. An array or object argument sends no header.
 
 ## 0.4.0
 
