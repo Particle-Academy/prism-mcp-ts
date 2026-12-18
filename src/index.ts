@@ -366,7 +366,7 @@ export class ResultGuard {
 
     // REFUSED LOUDLY rather than truncated. A truncated result is a result the
     // model will reason about as though it were complete. Error text is the
-    // exception: it is cut to a bound far below any cap, and marked.
+    // exception: it has its own bound, errorText(), and is marked when cut.
     if (!isError && this.#maxBytes > 0 && Buffer.byteLength(text, 'utf8') > this.#maxBytes) {
       throw new McpError(
         'result_too_large',

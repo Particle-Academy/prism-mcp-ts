@@ -1,5 +1,5 @@
 {
-  "source": "Expected Mcp-Param-V header for a schema property v of the given type; identical in prism-mcp, prism-mcp-ts and prism-mcp-py.",
+  "source": "Expected Mcp-Param-V header for a schema property v of the given type; identical in prism-mcp, prism-mcp-ts and prism-mcp-py, except where a row lists outcomes per language.",
   "rows": [
     {
       "type": "string",
@@ -92,6 +92,41 @@
       "refused": "mirrored_parameter_refused"
     },
     {
+      "type": "integer",
+      "value": 3.0,
+      "header": "3"
+    },
+    {
+      "type": "integer",
+      "value": -0.0,
+      "header": "0"
+    },
+    {
+      "type": "integer",
+      "value": -42.0,
+      "header": "-42"
+    },
+    {
+      "type": "integer",
+      "value": 9007199254740992.0,
+      "header": "9007199254740992"
+    },
+    {
+      "type": "integer",
+      "value": -9007199254740992.0,
+      "header": "-9007199254740992"
+    },
+    {
+      "type": "integer",
+      "value": 1.8014398509481984e+16,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "integer",
+      "value": 1.5e+300,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
       "type": "boolean",
       "value": true,
       "header": "true"
@@ -139,6 +174,38 @@
         "k": "v"
       },
       "header": null
+    },
+    {
+      "type": "integer",
+      "value": 9007199254740993,
+      "note": "Beyond 2^53 the outcome differs by language by design. A JSON number decodes to a double in prism-mcp-ts, so 2^53+1 arrives as 2^53.",
+      "outcomes": {
+        "php": {
+          "header": "9007199254740993"
+        },
+        "py": {
+          "header": "9007199254740993"
+        },
+        "ts": {
+          "header": "9007199254740992"
+        }
+      }
+    },
+    {
+      "type": "integer",
+      "value": 9223372036854775808,
+      "note": "Beyond 2^53 the outcome differs by language by design. 2^63 decodes to a float in prism-mcp and a double in prism-mcp-ts, both refused; prism-mcp-py keeps the integer exactly.",
+      "outcomes": {
+        "php": {
+          "refused": "mirrored_parameter_refused"
+        },
+        "py": {
+          "header": "9223372036854775808"
+        },
+        "ts": {
+          "refused": "mirrored_parameter_refused"
+        }
+      }
     }
   ]
 }

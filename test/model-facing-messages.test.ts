@@ -182,14 +182,17 @@ describe('the frame header', () => {
   });
 });
 
-interface HeaderVector { type: string; value: JsonValue; header?: string | null; refused?: string }
+interface HeaderOutcome { header?: string | null; refused?: string }
+interface HeaderVector extends HeaderOutcome { type: string; value: JsonValue; outcomes?: Record<string, HeaderOutcome> }
 
 const vectors = (JSON.parse(
   readFileSync(new URL('./fixtures/mirrored-header-vectors.json', import.meta.url), 'utf8'),
 ) as { rows: HeaderVector[] }).rows;
 
 describe('a mirrored argument in a request header', () => {
-  it.each(vectors.map((row) => [JSON.stringify(row), row] as const))('matches the shared vector %s', (_name, row) => {
+  it.each(vectors.map((row) => [JSON.stringify(row), row] as const))('matches the shared vector %s', (_name, vector) => {
+    // A row beyond 2^53 lists its outcome per language.
+    const row = { ...vector, ...(vector.outcomes?.ts ?? {}) };
     const mirrored = MirroredParameters.fromSchema('t', {
       type: 'object',
       properties: { v: { type: row.type, 'x-mcp-header': 'V' } },
