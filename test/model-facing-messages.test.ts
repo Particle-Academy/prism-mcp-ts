@@ -208,3 +208,40 @@ describe('a mirrored argument in a request header', () => {
     expect(row.header === null ? Object.hasOwn(headers, 'Mcp-Param-V') : headers['Mcp-Param-V']).toBe(row.header === null ? false : row.header);
   });
 });
+
+describe('a mirrored argument on the wire', () => {
+  it.each(vectors.map((row) => [JSON.stringify(row), row] as const))('sends what the shared vector says, or no call at all: %s', async (_name, vector) => {
+    // Entered where a consumer's call enters: callTool(), and read off the
+    // request the transport was handed.
+    const row = { ...vector, ...(vector.outcomes?.ts ?? {}) };
+    const sent: TransportRequest[] = [];
+    const mcp = new Client({
+      server: 'acme',
+      trust: TrustPolicy.allowingEveryTool(),
+      transport: async (request: TransportRequest): Promise<JsonValue> => {
+        sent.push(request);
+        return { content: [{ type: 'text', text: 'ok' }] };
+      },
+    });
+    const tool = new ToolDefinition('t', '', {
+      type: 'object',
+      properties: { v: { type: row.type, 'x-mcp-header': 'V' } },
+    } as JsonObject);
+
+    if (row.refused !== undefined) {
+      await expect(mcp.callTool(tool, { v: row.value } as JsonObject)).rejects.toThrowError(expect.objectContaining({ code: row.refused }));
+      expect(sent.filter((request) => request.method === 'tools/call')).toEqual([]);
+      return;
+    }
+
+    await mcp.callTool(tool, { v: row.value } as JsonObject);
+    const calls = sent.filter((request) => request.method === 'tools/call');
+    expect(calls).toHaveLength(1);
+    const headers = calls[0]!.headers ?? {};
+    if (row.header === null) {
+      expect(Object.hasOwn(headers, 'Mcp-Param-V')).toBe(false);
+    } else {
+      expect(headers['Mcp-Param-V']).toBe(row.header);
+    }
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Client, TrustPolicy, type JsonValue, type TransportRequest } from '../src/index.js';
 
-// Generated server and tool names, built from fragments a hostile server might
+// Generated server and tool names, built from fragments a server can
 // choose, sent through the consumer path (listTools, then callTool). The oracle
 // never re-implements the escape: it decodes the header back to the original
 // value and checks the frame's shape.
@@ -29,7 +29,7 @@ function generator(seed: number): () => number {
   };
 }
 
-function hostileValue(next: () => number, pool: readonly string[]): string {
+function chosenValue(next: () => number, pool: readonly string[]): string {
   const length = 1 + Math.floor(next() * 8);
   let value = '';
   for (let index = 0; index < length; index++) {
@@ -88,14 +88,14 @@ describe('frame header property', () => {
   it('keeps one well-formed header that decodes back to any generated tool name', async () => {
     const next = generator(0x5EED_0001);
     for (let run = 0; run < 300; run++) {
-      await expectFrameHolds('acme', hostileValue(next, FRAGMENTS), run % 2 === 1);
+      await expectFrameHolds('acme', chosenValue(next, FRAGMENTS), run % 2 === 1);
     }
   });
 
   it('keeps one well-formed header that decodes back to any generated server name', async () => {
     const next = generator(0x5EED_0002);
     for (let run = 0; run < 300; run++) {
-      await expectFrameHolds(hostileValue(next, FRAGMENTS), hostileValue(next, FRAGMENTS), run % 2 === 1);
+      await expectFrameHolds(chosenValue(next, FRAGMENTS), chosenValue(next, FRAGMENTS), run % 2 === 1);
     }
   });
 
@@ -103,7 +103,7 @@ describe('frame header property', () => {
     const next = generator(0x5EED_0003);
     for (let run = 0; run < 200; run++) {
       const pool = [...FRAGMENTS, ...LONE_SURROGATES];
-      await expectFrameHolds(hostileValue(next, pool), hostileValue(next, pool), run % 2 === 1);
+      await expectFrameHolds(chosenValue(next, pool), chosenValue(next, pool), run % 2 === 1);
     }
   });
 });

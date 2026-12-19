@@ -59,7 +59,7 @@ describe('frame header escaping', () => {
     expectOneWellFormedFrame(frame);
   });
 
-  it('escapes a hostile server name with the same rule', async () => {
+  it('escapes quotes and a line feed in a server name with the same rule', async () => {
     const frame = await framedBy('search', 'ac"me\'\n');
     expect(frame.header.startsWith('<untrusted-tool-output source="mcp:ac&quot;me&#039;&#10;" tool="search" ')).toBe(true);
     expectOneWellFormedFrame(frame);

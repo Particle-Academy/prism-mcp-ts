@@ -420,8 +420,9 @@ const RESULT_PREAMBLE = [
  *
  *   1. Not well-formed text becomes U+FFFD. Here, that is each lone surrogate.
  *   2. & < > " ' become &amp; &lt; &gt; &quot; &#039;.
- *   3. U+0000-U+001F, U+007F-U+009F, U+2028 and U+2029 become &#N; with N in
- *      decimal.
+ *   3. U+0000-U+001F, U+007F-U+009F, U+2028, U+2029 and the bidirectional
+ *      controls U+061C, U+200E, U+200F, U+202A-U+202E and U+2066-U+2069
+ *      become &#N; with N in decimal.
  */
 function escapeAttribute(value: string): string {
   return wellFormed(value)
@@ -439,8 +440,8 @@ export function wellFormed(text: string): string {
 }
 
 /**
- * The server's text for the frame body, unable to forge the frame or hide in
- * invisible controls. Written identically in prism-mcp (PHP) and prism-mcp-py:
+ * The server's text for the frame body, unable to open or close a frame, and
+ * with no invisible controls left raw. Written identically in prism-mcp (PHP) and prism-mcp-py:
  *
  *   1. & < > become &amp; &lt; &gt;, so no line can open or close a frame.
  *   2. CR, NUL and every other C0 control except TAB and LF, U+007F-U+009F,
