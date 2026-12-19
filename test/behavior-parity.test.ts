@@ -38,8 +38,12 @@ describe('G230 native behavior boundaries', () => {
   });
 
   it('does not let an error bypass the cap', async () => {
+    // The error path carries at most 2048 bytes of the server's text, marked.
     const { client } = clientFor({ content: [{ type: 'text', text: 'a'.repeat(262145) }], isError: true });
-    await expect(client.callTool(tool)).rejects.toMatchObject({ code: 'result_too_large' });
+    const result = await client.callTool(tool);
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(`${'a'.repeat(2048)}[truncated]`);
+    expect(result.text).not.toContain('a'.repeat(2049));
   });
 
   it('marks omitted content in order and never forwards its text or data', async () => {
