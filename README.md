@@ -45,7 +45,7 @@ so nothing here trusts it by default:
 | **Undeclared is not permissive.** | `TrustPolicy.undeclared()` and `allowing([])` both raise `server_not_trusted` before discovery sends a request, with distinct missing and empty allowlist messages. Use `allowingEveryTool()` explicitly to accept every tool, including an empty server. |
 | **A tool can be pinned to its definition.** | `allowing(tools, pins)` takes a digest per tool. `ToolDefinition.digest()` covers everything the model will see — name, title, description, input schema — with keys sorted recursively so a server reordering its JSON does not read as a rewritten tool. A server that swaps a description after you approved it fails the pin instead of quietly changing what the model was told. Annotations are deliberately **not** pinned: the spec already tells clients to distrust them, and a server claiming `readOnlyHint: true` can delete your files anyway. |
 | **An oversized result is refused, not truncated.** | `ResultGuard` throws `result_too_large` past its cap (262,144 UTF-8 bytes by default). Truncating would hand the model a partial result it reasons about as though it were complete. Set `maxBytes` explicitly for a smaller bound; `0` disables it. The cap is also the only bound on how many tokens a remote party can spend on your behalf. |
-| **A result is framed as untrusted data.** | On by default. The result is wrapped in a tag naming the server and tool, carrying **a random id per result** — a fixed marker is forgeable, since a server that knows the closing tag can emit one and have the rest of its output read as though it came from outside the wrapper. The server and tool names in the tag are escaped with the same rule as the PHP and Python packages, so a server-chosen name cannot add an attribute or break the tag onto another line. |
+| **A result is framed as untrusted data.** | On by default. The result is wrapped in a tag naming the server and tool, carrying **a random id per result** — a fixed marker is forgeable, since a server that knows the closing tag can emit one and have the rest of its output read as though it came from outside the wrapper. The server and tool names in the tag are escaped with the same rule as the PHP and Python packages, so a server-chosen name cannot add an attribute or break the tag onto another line. The server's text inside the tag is escaped too: `&`, `<` and `>` become entities, and carriage return, NUL and the other control characters except tab and line feed, U+007F-U+009F, U+2028, U+2029 and the bidirectional controls become numeric references; tab and line feed are kept, and a lone surrogate becomes U+FFFD. Error text (`isError`) is framed with at most 2048 UTF-8 bytes of it, cut on a whole character and followed by `[truncated]`. |
 | **A gate can refuse a specific call.** | `gate` sees the server, the tool and the actual arguments, and may refuse per call — which is where authorization belongs, since only the host knows who is asking. |
 
 Trusting every tool a server offers is possible and is spelled out as such.
@@ -78,15 +78,22 @@ A tool with invalid `x-mcp-header` annotations raises
 `mirrored_parameter_refused` when your allowlist explicitly names it. Under
 wildcard trust it is excluded; `client.excluded()` returns a frozen, detached
 snapshot of tool names and reasons, cleared on each discovery. Treat exclusion
-reasons as untrusted server data. Mirrored header value encoding is unchanged.
+reasons as untrusted server data. A model's argument reaches its `Mcp-Param-*`
+header only when it has the declared type (`string`, `integer` or `boolean`),
+otherwise the call is refused with `mirrored_parameter_refused` and not sent. A
+value that is not plain printable ASCII, has a leading or trailing space, or
+starts with `=?` is sent as `=?base64?<base64 of its UTF-8>?=`. An integer is
+sent only within 2^53-1, so a value is never sent changed.
 
 ## Results
 
 Text parts are joined in order. Nontext or malformed object parts have an
 explicit marker such as `[image content omitted: this release passes text
 through only]`; their data or stray `text` fields are not forwarded. Missing
-or nonstring type labels are labelled `unknown`. Bounding, filtering and framing also apply to
-error results.
+or nonstring type labels are labelled `unknown`. Filtering and framing also apply to
+error results, which are capped at 2048 UTF-8 bytes and marked `[truncated]`
+rather than refused. A failed call's message carries fixed text, its code and
+numbers; the server and tool are on `McpError.server` and `McpError.tool`.
 
 Only an absent `isError` or literal `false` reports success. Every other present
 value, including `null`, `0`, an empty string or a container, reports failure
