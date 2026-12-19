@@ -117,7 +117,7 @@ describe('error text in the frame', () => {
     ['exactly 2048 bytes, kept', 'x'.repeat(2048), 'x'.repeat(2048)],
     ['a character across the boundary is dropped whole', `${'x'.repeat(2047)}\u00E9tail`, `${'x'.repeat(2047)}[truncated]`],
     ['a four-byte character across the boundary is dropped whole', `${'x'.repeat(2046)}\u{1F600}`, `${'x'.repeat(2046)}[truncated]`],
-    ['markup counts as written, not as escaped', '&'.repeat(3000), `${'&'.repeat(2048)}[truncated]`],
+    ['markup counts as written, not as escaped', '&'.repeat(3000), `${'&amp;'.repeat(2048)}[truncated]`],
   ])('caps an error result at 2048 bytes on a character boundary, before any escaping: %s', async (_case, text, body) => {
     const mcp = client({ reply: { content: [{ type: 'text', text }], isError: true } });
     const [tool] = await mcp.listTools();
