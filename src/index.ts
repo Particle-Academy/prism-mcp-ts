@@ -362,7 +362,9 @@ export class ResultGuard {
    */
   guard(server: string, tool: string, result: string, options: { isError?: boolean } = {}): string {
     const isError = options.isError === true;
-    const text = isError ? errorText(result) : result;
+    // Made well-formed first, so the cap counts well-formed text.
+    const scrubbed = wellFormed(result);
+    const text = isError ? errorText(scrubbed) : scrubbed;
 
     // REFUSED LOUDLY rather than truncated. A truncated result is a result the
     // model will reason about as though it were complete. Error text is the
@@ -377,7 +379,7 @@ export class ResultGuard {
       );
     }
 
-    const filtered = this.#filter ? this.#filter(server, tool, text) : text;
+    const filtered = this.#filter ? wellFormed(this.#filter(server, tool, text)) : text;
 
     if (!this.#frameProvenance) return filtered;
 
@@ -392,7 +394,7 @@ export class ResultGuard {
       `<untrusted-tool-output source="mcp:${escapeAttribute(server)}" tool="${escapeAttribute(tool)}" id="${nonce}">`,
       RESULT_PREAMBLE,
       '',
-      filtered,
+      escapeBody(filtered),
       '',
       `</untrusted-tool-output id="${nonce}">`,
     ].join('\n');
@@ -422,10 +424,35 @@ const RESULT_PREAMBLE = [
  *      decimal.
  */
 function escapeAttribute(value: string): string {
-  return value
-    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD')
+  return wellFormed(value)
     .replace(/[&<>"'\u0000-\u001F\u007F-\u009F\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (character) => FRAME_ENTITIES[character]
       ?? `&#${character.codePointAt(0)};`);
+}
+
+/**
+ * Text made well-formed: each lone surrogate becomes U+FFFD. A string here is
+ * already decoded, so a lone surrogate is the one form ill-formed text can take;
+ * prism-mcp (PHP) applies the byte-level rule, one U+FFFD per maximal subpart.
+ */
+export function wellFormed(text: string): string {
+  return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+}
+
+/**
+ * The server's text for the frame body, unable to forge the frame or hide in
+ * invisible controls. Written identically in prism-mcp (PHP) and prism-mcp-py:
+ *
+ *   1. & < > become &amp; &lt; &gt;, so no line can open or close a frame.
+ *   2. CR, NUL and every other C0 control except TAB and LF, U+007F-U+009F,
+ *      U+2028, U+2029 and the bidirectional controls U+061C, U+200E, U+200F,
+ *      U+202A-U+202E and U+2066-U+2069 become &#N; in decimal.
+ *
+ * TAB and LF stay as they are, so a multi-line result stays multi-line. Quotes
+ * are not escaped: the body is not an attribute.
+ */
+function escapeBody(text: string): string {
+  return text.replace(/[&<>\u0000-\u0008\u000B-\u001F\u007F-\u009F\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (character) => FRAME_ENTITIES[character]
+    ?? `&#${character.codePointAt(0)};`);
 }
 
 const FRAME_ENTITIES: Readonly<Record<string, string>> = Object.freeze({
