@@ -79,8 +79,9 @@ A tool with invalid `x-mcp-header` annotations raises
 wildcard trust it is excluded; `client.excluded()` returns a frozen, detached
 snapshot of tool names and reasons, cleared on each discovery. Treat exclusion
 reasons as untrusted server data. A model's argument reaches its `Mcp-Param-*`
-header only when it has the declared type (`string`, `integer` or `boolean`),
-otherwise the call is refused with `mirrored_parameter_refused` and not sent. A
+header only when it has the declared type (`string`, `integer` or `boolean`);
+a null, array or object argument sends no header, and any other value of another
+type is refused with `mirrored_parameter_refused` and the call is not sent. A
 value that is not plain printable ASCII, has a leading or trailing space, or
 starts with `=?` is sent as `=?base64?<base64 of its UTF-8>?=`. An integer is
 sent only within 2^53-1, so a value is never sent changed.
