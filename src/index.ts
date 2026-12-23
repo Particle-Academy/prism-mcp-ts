@@ -26,7 +26,7 @@ export type McpErrorCode =
   | 'protocol_failure'
   /** The tool ran and reported failure. */
   | 'tool_call_failed'
-  /** No server is configured under that name. */
+  /** No server is configured under that name, or a pin in its trust policy cannot work. */
   | 'server_not_configured';
 
 export class McpError extends Error {
@@ -204,7 +204,9 @@ export class TrustPolicy {
     private readonly everyTool: boolean,
     /** tool name → expected definition digest. */
     private readonly pins: Readonly<Record<string, string>>,
-  ) {}
+  ) {
+    assertPinsUsable(pins);
+  }
 
   /** The state a server is in when nobody said anything. */
   static undeclared(): TrustPolicy {
@@ -286,10 +288,21 @@ export class TrustPolicy {
    * thing that notices, and noticing is worthless if the call proceeds anyway.
    */
   #assertPin(server: string, tool: ToolDefinition): void {
-    const pinned = this.pins[tool.name];
+    if (!Object.hasOwn(this.pins, tool.name)) {
+      if (tool.name !== '__proto__') return;
 
-    if (pinned === undefined) return;
+      // An object literal drops a text given for this one name without a word,
+      // so a pin for it can be written down and be missing here.
+      throw new McpError(
+        'tool_definition_changed',
+        `The tool [${tool.name}] on server [${server}] is refused without a pin. An object literal ` +
+          'cannot hold one for this name; an object from JSON.parse() can.',
+      );
+    }
 
+    // Checked again here: the map is the caller's, who can change it after the
+    // policy was built.
+    const pinned = usablePin(tool.name, this.pins[tool.name]);
     const actual = tool.digest();
 
     if (actual !== pinned) {
@@ -301,6 +314,46 @@ export class TrustPolicy {
       );
     }
   }
+}
+
+/**
+ * Pins are a plain object of tool name to digest. A `Map`, a list or a text has
+ * no tool name as its own key, and a key inherited from another object is not
+ * read, so each of those would look pinned and pin nothing.
+ */
+function assertPinsUsable(pins: unknown): void {
+  if (!isPlainObject(pins)) {
+    throw new McpError(
+      'server_not_configured',
+      'The pins of a trust policy have to be a plain object of tool name to digest.',
+    );
+  }
+
+  for (const [tool, pin] of Object.entries(pins)) usablePin(tool, pin);
+}
+
+/** An object literal of any realm, or one without a prototype. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+
+  const prototype: unknown = Object.getPrototypeOf(value);
+
+  return prototype === null
+    || (Object.getPrototypeOf(prototype) === null && Object.hasOwn(prototype as object, 'isPrototypeOf'));
+}
+
+/** A pin that is not a text, or an empty one, as an unset environment value leaves it, pins nothing. */
+function usablePin(tool: string, pin: unknown): string {
+  if (typeof pin !== 'string' || /^[ \t\n\r\0\v]*$/.test(pin)) {
+    throw new McpError(
+      'server_not_configured',
+      `The pin for the tool [${tool}] is not the digest of a definition. Read the definition, then ` +
+        'record its ToolDefinition.digest(), or remove the pin.',
+      { tool },
+    );
+  }
+
+  return pin;
 }
 
 // -- the result guard --------------------------------------------------------

@@ -2,6 +2,14 @@
 
 ## 0.4.1
 
+- **Breaking:** a pin that cannot work is refused. A pin that is undefined, null,
+  empty or not text, as an unset environment value leaves it, raises `McpError` with
+  `server_not_configured` when the policy is built, before any request. Before, an
+  undefined pin was dropped and the tool was offered unpinned. Pins that are not a
+  plain object, such as a `Map` or a class instance, are refused too. Before, a `Map`
+  pinned nothing and a class instance worked. Pass a plain object. An unpinned tool
+  named like a method that every object has, such as `constructor`, is no longer
+  refused as changed.
 - Frame header values now follow one rule, byte for byte the same as
   prism-mcp (PHP) and prism-mcp-py: `&`, `<`, `>`, `"` and `'` become entities, control and
   line-separator characters become numeric references, and a lone surrogate
@@ -37,6 +45,10 @@
 - A mirrored integer parameter accepts a whole number within 2^53-1 and sends
   its integer text (`-0` is sent as `0`). Fractions, NaN, infinities and larger
   numbers are refused, so a value is never sent changed.
+- The limit for a result (`maxBytes`) counts the text before it is escaped, so the
+  model can read more than the limit: 262,144 times `&` arrives as 1,311,189 bytes
+  with its frame, when the server and the tool name have one letter each. Before, it
+  was 262,613.
 
 ## 0.4.0
 
