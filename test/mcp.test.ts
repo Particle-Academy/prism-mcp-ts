@@ -355,6 +355,45 @@ describe('the client', () => {
     expect((await client.listTools()).map((tool) => tool.name)).toEqual(['search']);
   });
 
+  const toolWithHeaderName = (name: string): Record<string, JsonValue> => ({
+    'tools/list': {
+      tools: [{ name: 'find', inputSchema: { properties: { region: { type: 'string', 'x-mcp-header': name } } } }],
+    },
+  });
+
+  it.each([
+    ['a line feed at the end', 'Region\n', []],
+    ['a line feed inside', 'Reg\nion', []],
+    ['an ordinary name', 'Region', ['find']],
+  ])('offers a tool only when its header name is a whole token: %s', async (_, name, offered) => {
+    const { send, sent } = transport({
+      ...toolWithHeaderName(name),
+      'tools/call': { content: [{ type: 'text', text: 'ok' }] },
+    });
+    const client = new Client({
+      server: 'docs',
+      transport: send,
+      trust: TrustPolicy.allowingEveryTool(),
+    });
+
+    const tools = await client.listTools();
+    for (const tool of tools) await client.callTool(tool, { region: 'eu' });
+
+    expect(tools.map((tool) => tool.name)).toEqual(offered);
+    expect(sent.filter((request) => request.method === 'tools/call').map((request) => request.headers))
+      .toEqual(offered.map(() => ({ [`Mcp-Param-${name}`]: 'eu' })));
+  });
+
+  it.each([
+    ['a line feed at the end', 'Region\n'],
+    ['a line feed inside', 'Reg\nion'],
+  ])('refuses a trusted tool whose header name is not a whole token: %s', async (_, name) => {
+    const { send } = transport(toolWithHeaderName(name));
+    const client = new Client({ server: 'docs', transport: send, trust: TrustPolicy.allowing(['find']) });
+
+    await expect(client.listTools()).rejects.toMatchObject({ code: 'mirrored_parameter_refused' });
+  });
+
   it('sends the mirrored header on a call', async () => {
     const { send, sent } = transport({ 'tools/call': { content: [{ text: 'ok' }] } });
     const client = new Client({
