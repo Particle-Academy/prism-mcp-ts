@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   Client,
@@ -74,6 +75,7 @@ describe.each(WAYS)('pins given to %s', (_way, policy) => {
     ['a text', DIGEST],
     ['an object that inherits its pins', Object.create({ search: DIGEST })],
     ['an object that inherits its pins from one without a prototype', Object.create(Object.assign(Object.create(null), { search: DIGEST }))],
+    ['the same, where it also pins a tool named isPrototypeOf', Object.create(Object.assign(Object.create(null), { search: DIGEST, isPrototypeOf: DIGEST }))],
   ])('refuses pins that are not a plain object, before any request: %s', async (_case, pins) => {
     expect(await ask(() => policy(pins as unknown as Pins)))
       .toEqual({ outcome: 'server_not_configured', tool: undefined, sent: [] });
@@ -82,6 +84,7 @@ describe.each(WAYS)('pins given to %s', (_way, policy) => {
   it.each([
     ['the digest of the definition', { search: DIGEST }],
     ['the same without a prototype', Object.assign(Object.create(null), { search: DIGEST })],
+    ['the same from another realm', runInNewContext(`({ search: '${DIGEST}' })`)],
     ['no pins', {}],
     ['undefined, as no argument', undefined],
     ['a pin for another tool', { other: EMPTY_TEXT }],

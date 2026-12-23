@@ -340,10 +340,12 @@ function assertPinsUsable(pins: unknown): void {
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false;
 
-  const prototype: unknown = Object.getPrototypeOf(value);
+  const prototype = Object.getPrototypeOf(value) as { isPrototypeOf?: unknown } | null;
 
+  // The one of a realm has the function. A parent without a prototype has none, or a pin
+  // for a tool of that name.
   return prototype === null
-    || (Object.getPrototypeOf(prototype) === null && Object.hasOwn(prototype as object, 'isPrototypeOf'));
+    || (Object.getPrototypeOf(prototype) === null && typeof prototype.isPrototypeOf === 'function');
 }
 
 /** A pin that is not a text, or an empty one, as an unset environment value leaves it, pins nothing. */
@@ -612,7 +614,8 @@ export class MirroredParameters {
       let value: JsonValue | undefined = args;
 
       for (const segment of parameter.path) {
-        value = isJsonObject(value) ? value[segment] : undefined;
+        // Own keys only: every object has a `constructor`, and nobody gave it.
+        value = isJsonObject(value) && Object.hasOwn(value, segment) ? value[segment] : undefined;
       }
 
       if (value === undefined || value === null) continue;

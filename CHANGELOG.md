@@ -36,7 +36,7 @@
   A consumer filter receives the server's text
   unescaped, and what it returns is made well-formed and escaped. The rule is
   the same in prism-mcp (PHP) and prism-mcp-py.
-- A failure during `callTool()` carries fixed text and numbers in its
+- An `McpError` from `callTool()` carries fixed text and numbers in its
   message: `tool_denied`, `result_too_large` and `mirrored_parameter_refused`
   name no server, tool or header. `McpError` has `server` and `tool` for the
   application's own logs. The code is on `code`, not in the message, and
@@ -56,7 +56,9 @@
   refused with `mirrored_parameter_refused`. A value that is not plain printable
   ASCII, has a leading or trailing space, or starts with `=?` is sent as
   `=?base64?<base64 of its UTF-8>?=`, byte for byte as prism-mcp (PHP) and
-  prism-mcp-py send it. An array or object argument sends no header.
+  prism-mcp-py send it. An array or object argument sends no header, and neither does
+  one the call does not give, also when it is named like a method that every object has,
+  such as `constructor`. Before, the text of that method was sent.
 - A mirrored integer parameter accepts a whole number within 2^53-1 and sends
   its integer text (`-0` is sent as `0`). Fractions, NaN, infinities and larger
   numbers are refused, so a value is never sent changed.
@@ -64,7 +66,9 @@
   model can read more than the limit: 262,144 times `&` arrives as 1,311,189 bytes
   with its frame, when the server and the tool name have one letter each. Before, it
   was 262,613.
-- README: limiting the size and time of an answer is your transport's work.
+- README: limiting the size and time of an answer is your transport's work. It gives
+  back the `result` of the answer, and throws when the answer holds a JSON-RPC `error`.
+  What your transport, gate or filter throws passes through `callTool()` unchanged.
 
 ## 0.4.0
 

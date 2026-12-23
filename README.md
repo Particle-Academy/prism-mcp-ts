@@ -40,6 +40,11 @@ Your transport also has to limit the size of an answer and the time it may take.
 `maxBytes` counts only what the transport has already read, and it does not apply to
 error text.
 
+Give back the `result` of the answer. When the answer holds a JSON-RPC `error`, throw:
+handed back as it is, it comes out as a success with no text. What your transport, gate
+or filter throws passes through `callTool()` unchanged. Do not put the server's words in
+it, or do not give it to a model.
+
 A refusal throws `McpError`, whose `code` names which rule stopped it. The code is not
 in the message.
 
@@ -109,9 +114,9 @@ through only]`; their data or stray `text` fields are not forwarded. Missing
 or nonstring type labels are labelled `unknown`. Filtering and framing also apply to
 error results. What the filter returns for error text is capped at 2048 UTF-8
 bytes and marked `[truncated]` rather than refused, also with
-`frameProvenance: false`. A failed call's message carries fixed text and numbers.
-The code is on `McpError.code`, and the server and tool are on `McpError.server` and
-`McpError.tool`; a `protocol_failure` sets neither of the two.
+`frameProvenance: false`. An `McpError` from `callTool()` carries fixed text and
+numbers in its message. The code is on `McpError.code`, and the server and tool are on
+`McpError.server` and `McpError.tool`; a `protocol_failure` sets neither of the two.
 
 Only an absent `isError` or literal `false` reports success. Every other present
 value, including `null`, `0`, an empty string or a container, reports failure
