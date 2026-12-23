@@ -71,6 +71,7 @@ describe.each(WAYS)('pins given to %s', (_way, policy) => {
     ['a list', [DIGEST]],
     ['a text', DIGEST],
     ['an object that inherits its pins', Object.create({ search: DIGEST })],
+    ['an object that inherits its pins from one without a prototype', Object.create(Object.assign(Object.create(null), { search: DIGEST }))],
   ])('refuses pins that are not a plain object, before any request: %s', async (_case, pins) => {
     expect(await ask(() => policy(pins as unknown as Pins)))
       .toEqual({ outcome: 'server_not_configured', tool: undefined, sent: [] });
