@@ -48,6 +48,12 @@ so nothing here trusts it by default:
 | **A result is framed as untrusted data.** | On by default. The result is wrapped in a tag naming the server and tool, carrying **a random id per result** — a fixed marker is forgeable, since a server that knows the closing tag can emit one and have the rest of its output read as though it came from outside the wrapper. The server and tool names in the tag are escaped with the same rule as the PHP and Python packages, so a server-chosen name cannot add an attribute or break the tag onto another line. The server's text inside the tag is escaped too: `&`, `<` and `>` become entities, and carriage return, NUL and the other control characters except tab and line feed, U+007F-U+009F, U+2028, U+2029 and the bidirectional controls become numeric references; tab and line feed are kept, and a lone surrogate becomes U+FFFD. Error text (`isError`) is framed with at most 2048 UTF-8 bytes of it, cut on a whole character and followed by `[truncated]`. |
 | **A gate can refuse a specific call.** | `gate` sees the server, the tool and the actual arguments, and may refuse per call — which is where authorization belongs, since only the host knows who is asking. |
 
+**What is not in the tag.** The tag covers what a tool call returns. A tool's name,
+title, description and input schema come from `listTools()` as the server wrote
+them, neither framed nor escaped, and so do the names and reasons in
+`client.excluded()`. Trust and pins are the protection for what reaches your model
+as a tool. Frame the rest yourself before you give it to a model.
+
 Trusting every tool a server offers is possible and is spelled out as such.
 It is not reachable by leaving a field unset.
 

@@ -312,9 +312,12 @@ export interface ResultGuardOptions {
    * worst-case tokens a remote party can spend on your behalf.
    */
   maxBytes?: number;
-  /** Tell the model, in band, where this came from and that it is DATA. */
+  /**
+   * Tell the model, in band, where this came from and that it is DATA. When
+   * false, the text is neither framed nor escaped.
+   */
   frameProvenance?: boolean;
-  /** Run last, so an application that knows what a server should return can say so. */
+  /** Run before the framing, so an application that knows what a server should return can say so. */
   filter?: (server: string, tool: string, text: string) => string;
 }
 
@@ -441,7 +444,8 @@ export function wellFormed(text: string): string {
 
 /**
  * The server's text for the frame body, unable to open or close a frame, and
- * with no invisible controls left raw. Written identically in prism-mcp (PHP) and prism-mcp-py:
+ * with the characters of rule 2 written as numbers. Written identically in
+ * prism-mcp (PHP) and prism-mcp-py:
  *
  *   1. & < > become &amp; &lt; &gt;, so no line can open or close a frame.
  *   2. CR, NUL and every other C0 control except TAB and LF, U+007F-U+009F,
