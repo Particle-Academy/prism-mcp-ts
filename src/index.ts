@@ -26,14 +26,18 @@ export type McpErrorCode =
   | 'protocol_failure'
   /** The tool ran and reported failure. */
   | 'tool_call_failed'
-  /** No server is configured under that name, or a pin in its trust policy cannot work. */
+  /**
+   * No server is configured under that name, or its trust policy holds a pin that
+   * is undefined, null, empty or not text, or pins that are not a plain object.
+   */
   | 'server_not_configured';
 
 export class McpError extends Error {
   /**
    * The server and tool a failure concerns, for the application's own logs. A
    * failure on the call path becomes a tool error the model reads, so the
-   * message carries fixed text, the code and numbers, and the names live here.
+   * message carries fixed text and numbers, and the names live here. The code is
+   * on `code`, not in the message, and `protocol_failure` sets neither name.
    */
   readonly server?: string;
 
@@ -370,7 +374,11 @@ export interface ResultGuardOptions {
    * false, the text is neither framed nor escaped.
    */
   frameProvenance?: boolean;
-  /** Run before the framing, so an application that knows what a server should return can say so. */
+  /**
+   * Run before the framing, so an application that knows what a server should
+   * return can say so. It gets the whole text, of an error too; error text is cut
+   * after it.
+   */
   filter?: (server: string, tool: string, text: string) => string;
 }
 
@@ -414,17 +422,19 @@ export class ResultGuard {
 
   /**
    * Frame a result. `isError` frames error text, which is capped by
-   * `errorText()` rather than refused over `maxBytes`.
+   * `errorText()` rather than refused over `maxBytes`. The filter gets the whole
+   * error text; the cap counts what it returns. A subclass that overrides this
+   * passes `options` on.
    */
   guard(server: string, tool: string, result: string, options: { isError?: boolean } = {}): string {
     const isError = options.isError === true;
-    // Made well-formed first, so the cap counts well-formed text.
-    const scrubbed = wellFormed(result);
-    const text = isError ? errorText(scrubbed) : scrubbed;
+    // Made well-formed first, so the cap counts and the filter gets well-formed text.
+    const text = wellFormed(result);
 
     // REFUSED LOUDLY rather than truncated. A truncated result is a result the
     // model will reason about as though it were complete. Error text is the
-    // exception: it has its own bound, errorText(), and is marked when cut.
+    // exception: it has its own bound, errorText(), and is marked when cut. Only
+    // the transport bounds how long it is here.
     if (!isError && this.#maxBytes > 0 && Buffer.byteLength(text, 'utf8') > this.#maxBytes) {
       throw new McpError(
         'result_too_large',
@@ -435,7 +445,11 @@ export class ResultGuard {
       );
     }
 
-    const filtered = this.#filter ? wellFormed(this.#filter(server, tool, text)) : text;
+    const answer = this.#filter ? wellFormed(this.#filter(server, tool, text)) : text;
+
+    // Cut after the filter, never before: a filter that removes a pattern has to
+    // see all of it.
+    const filtered = isError ? errorText(answer) : answer;
 
     if (!this.#frameProvenance) return filtered;
 
@@ -654,8 +668,11 @@ export const ERROR_TEXT_LIMIT = 2048;
 /**
  * Error text from a server, cut for the error path before it is framed: over
  * the limit, the longest prefix of at most 2048 UTF-8 bytes that ends on a whole
- * character, followed by `[truncated]`. Counted as the server wrote it, before
- * anything is escaped. The same rule is written in prism-mcp and prism-mcp-py.
+ * character, followed by `[truncated]`. Counted before anything is escaped. The
+ * same rule is written in prism-mcp and prism-mcp-py.
+ *
+ * Filter first, then cut: a filter that runs on cut text can miss a pattern that
+ * crosses the limit. `ResultGuard.guard()` does it in that order.
  */
 export function errorText(text: string): string {
   if (Buffer.byteLength(text, 'utf8') <= ERROR_TEXT_LIMIT) return text;

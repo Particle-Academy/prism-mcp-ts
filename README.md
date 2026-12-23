@@ -36,7 +36,12 @@ Your transport must not follow redirects. A redirect can send your headers and t
 tool's arguments to an address the server chose. With `fetch`, set
 `redirect: 'manual'` and throw when the answer is a redirect.
 
-A refusal throws `McpError`, whose `code` names which rule stopped it.
+Your transport also has to limit the size of an answer and the time it may take.
+`maxBytes` counts only what the transport has already read, and it does not apply to
+error text.
+
+A refusal throws `McpError`, whose `code` names which rule stopped it. The code is not
+in the message.
 
 ## An MCP server is not trusted input
 
@@ -47,9 +52,9 @@ so nothing here trusts it by default:
 | | |
 |---|---|
 | **Undeclared is not permissive.** | `TrustPolicy.undeclared()` and `allowing([])` both raise `server_not_trusted` before discovery sends a request, with distinct missing and empty allowlist messages. Use `allowingEveryTool()` explicitly to accept every tool, including an empty server. |
-| **A tool can be pinned to its definition.** | `allowing(tools, pins)` takes a digest per tool. `ToolDefinition.digest()` covers the name, title, description and input schema, with keys sorted recursively so a server reordering its JSON does not read as a rewritten tool. A server that swaps a description after you approved it fails the pin instead of quietly changing what the model was told. A pin that is undefined, null, empty or not text, as an unset environment value leaves it, is refused with `server_not_configured` when the policy is built, and so are pins that are not a plain object. Annotations are deliberately **not** pinned: the spec already tells clients to distrust them, and a server claiming `readOnlyHint: true` can delete your files anyway. |
+| **A tool can be pinned to its definition.** | `allowing(tools, pins)` takes a digest per tool. `ToolDefinition.digest()` covers the name, title, description and input schema, with keys sorted recursively so a server reordering its JSON does not read as a rewritten tool. A server that swaps a description after you approved it fails the pin instead of quietly changing what the model was told. A pin that is undefined, null, empty or not text, as an unset environment value leaves it, is refused with `server_not_configured` when the policy is built, and so are pins that are not a plain object. Spaces, tabs and line breaks alone count as empty. A pin applies only to a tool with exactly that name, upper and lower case included. A pin whose name matches no trusted tool is not reported, so check the spelling. With `allowingEveryTool()`, a server can offer the same tool under another name, and the pin does not cover that one. Trust and pins are checked in `listTools()`, when the tool list is taken, not again in `callTool()`, which asks the gate and sends the definition you give it. Annotations are deliberately **not** pinned: the spec already tells clients to distrust them, and a server claiming `readOnlyHint: true` can delete your files anyway. |
 | **An oversized result is refused, not truncated.** | `ResultGuard` throws `result_too_large` past its cap (262,144 UTF-8 bytes by default). Truncating would hand the model a partial result it reasons about as though it were complete. Set `maxBytes` explicitly for a smaller bound; `0` disables it. The limit counts the text before it is escaped, so the model can read more than the limit: 262,144 times `&` arrives as 1,311,189 bytes with its frame, when the server and the tool name have one letter each. The cap is also the only bound on how many tokens a remote party can spend on your behalf. |
-| **A result is framed as untrusted data.** | On by default. The result is wrapped in a tag naming the server and tool, carrying **a random id per result** — a fixed marker is forgeable, since a server that knows the closing tag can emit one and have the rest of its output read as though it came from outside the wrapper. The server and tool names in the tag are escaped with the same rule as the PHP and Python packages, so a server-chosen name cannot add an attribute or break the tag onto another line. The server's text inside the tag is escaped too: `&`, `<` and `>` become entities, and carriage return, NUL and the other control characters except tab and line feed, U+007F-U+009F, U+2028, U+2029 and the bidirectional controls become numeric references; tab and line feed are kept, and a lone surrogate becomes U+FFFD. Error text (`isError`) is framed with at most 2048 UTF-8 bytes of it, cut on a whole character and followed by `[truncated]`. |
+| **A result is framed as untrusted data.** | On by default. The result is wrapped in a tag naming the server and tool, carrying **a random id per result** — a fixed marker is forgeable, since a server that knows the closing tag can emit one and have the rest of its output read as though it came from outside the wrapper. The server and tool names in the tag are escaped with the same rule as the PHP and Python packages, so a server-chosen name cannot add an attribute or break the tag onto another line. The server's text inside the tag is escaped too: `&`, `<` and `>` become entities, and carriage return, NUL and the other control characters except tab and line feed, U+007F-U+009F, U+2028, U+2029 and the bidirectional controls become numeric references; tab and line feed are kept, and a lone surrogate becomes U+FFFD. Error text (`isError`) is framed with at most 2048 UTF-8 bytes of it, cut on a whole character and followed by `[truncated]`. Your `filter` gets the whole error text first, and what it returns is cut; only your transport bounds how long the text is that the filter gets. |
 | **A gate can refuse a specific call.** | `gate` sees the server, the tool and the actual arguments, and may refuse per call — which is where authorization belongs, since only the host knows who is asking. |
 
 **What is not in the tag.** The tag covers what a tool call returns. A tool's name,
@@ -102,9 +107,11 @@ Text parts are joined in order. Nontext or malformed object parts have an
 explicit marker such as `[image content omitted: this release passes text
 through only]`; their data or stray `text` fields are not forwarded. Missing
 or nonstring type labels are labelled `unknown`. Filtering and framing also apply to
-error results, which are capped at 2048 UTF-8 bytes and marked `[truncated]`
-rather than refused. A failed call's message carries fixed text, its code and
-numbers; the server and tool are on `McpError.server` and `McpError.tool`.
+error results. What the filter returns for error text is capped at 2048 UTF-8
+bytes and marked `[truncated]` rather than refused, also with
+`frameProvenance: false`. A failed call's message carries fixed text and numbers.
+The code is on `McpError.code`, and the server and tool are on `McpError.server` and
+`McpError.tool`; a `protocol_failure` sets neither of the two.
 
 Only an absent `isError` or literal `false` reports success. Every other present
 value, including `null`, `0`, an empty string or a container, reports failure

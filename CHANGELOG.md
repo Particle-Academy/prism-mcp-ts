@@ -2,14 +2,25 @@
 
 ## 0.4.1
 
-- **Breaking:** a pin that cannot work is refused. A pin that is undefined, null,
-  empty or not text, as an unset environment value leaves it, raises `McpError` with
-  `server_not_configured` when the policy is built, before any request. Before, an
-  undefined pin was dropped and the tool was offered unpinned. Pins that are not a
-  plain object, such as a `Map` or a class instance, are refused too. Before, a `Map`
-  pinned nothing and a class instance worked. Pass a plain object. An unpinned tool
-  named like a method that every object has, such as `constructor`, is no longer
-  refused as changed.
+- **Breaking:** a pin that is undefined, null, empty or not text is refused. Such a pin,
+  as an unset environment value leaves it, raises `McpError` with
+  `server_not_configured` when the policy is built, before any request. Spaces, tabs
+  and line breaks alone count as empty. Before, an undefined pin was dropped and the
+  tool was offered unpinned. Pins that are not a plain object, such as a `Map` or a
+  class instance, are refused too. Before, a `Map` pinned nothing and a class instance
+  worked. Pass a plain object. An unpinned tool named like a method that every object
+  has, such as `constructor`, is no longer refused as changed.
+- A pin applies only to a tool with exactly that name, upper and lower case included.
+  A pin whose name matches no trusted tool is not reported, so check the spelling.
+  With `allowingEveryTool()`, a server can offer the same tool under another name,
+  and the pin does not cover that one. Trust and pins are checked in `listTools()`,
+  not again in `callTool()`, which asks the gate.
+- A subclass of `ResultGuard` that overrides `guard()` needs the new fourth argument to
+  cut error text. One written for 0.4.0 still compiles and runs, but error text is not
+  cut at 2048 bytes. Write
+  `guard(server: string, tool: string, result: string, options: { isError?: boolean } = {})`
+  and pass `options` on to `super.guard()`. Without that, error text over `maxBytes` is
+  refused, as in 0.4.0.
 - Frame header values now follow one rule, byte for byte the same as
   prism-mcp (PHP) and prism-mcp-py: `&`, `<`, `>`, `"` and `'` become entities, control and
   line-separator characters become numeric references, and a lone surrogate
@@ -21,17 +32,21 @@
   every other control character except tab and line feed, U+007F-U+009F,
   U+2028, U+2029 and the bidirectional controls become numeric references.
   Tab and line feed are kept, so multi-line text stays multi-line, and quotes
-  are kept. A lone surrogate becomes U+FFFD in the body as in the header,
-  before error text is capped. A consumer filter receives the server's text
+  are kept. A lone surrogate becomes U+FFFD in the body as in the header.
+  A consumer filter receives the server's text
   unescaped, and what it returns is made well-formed and escaped. The rule is
   the same in prism-mcp (PHP) and prism-mcp-py.
-- A failure during `callTool()` carries fixed text, the code and numbers in its
+- A failure during `callTool()` carries fixed text and numbers in its
   message: `tool_denied`, `result_too_large` and `mirrored_parameter_refused`
   name no server, tool or header. `McpError` has `server` and `tool` for the
-  application's own logs.
+  application's own logs. The code is on `code`, not in the message, and
+  `protocol_failure` sets neither `server` nor `tool`.
 - Error text from a tool call (`isError`) is framed with at most 2048 UTF-8
   bytes of it, cut on a whole character and followed by `[truncated]` when
-  longer, counted after the text is made well-formed and before it is escaped.
+  longer. A consumer filter gets the whole error text first, also over the result
+  limit; what it returns is made well-formed, then cut, then escaped. Only your
+  transport bounds how long the text is that the filter gets. With
+  `frameProvenance: false` error text is cut too.
   `errorText()` applies the rule, and
   `ResultGuard.guard()` takes `{ isError: true }` for error text. An error
   result over the result limit is framed under this rule; a successful result
@@ -49,6 +64,7 @@
   model can read more than the limit: 262,144 times `&` arrives as 1,311,189 bytes
   with its frame, when the server and the tool name have one letter each. Before, it
   was 262,613.
+- README: limiting the size and time of an answer is your transport's work.
 
 ## 0.4.0
 

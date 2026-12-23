@@ -7,9 +7,11 @@ import {
   type JsonValue,
 } from '../src/index.js';
 
-// A pin that is written down holds or is refused, so a pin never looks set while
-// it is off. These tests build a policy as an application does, ask for the
-// tools, and read only what came back and what the server was sent.
+// A pin that is undefined, null, empty or not text is refused, and so are pins
+// that are not a plain object. A pin applies only to a tool with exactly its name;
+// one for another name is not reported. These tests build a policy as an
+// application does, ask for the tools, and read only what came back and what the
+// server was sent.
 
 const payload = (name: string): Record<string, JsonValue> => ({
   name,
